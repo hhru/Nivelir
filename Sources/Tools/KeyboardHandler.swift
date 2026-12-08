@@ -146,8 +146,11 @@ extension KeyboardHandler {
             return .zero
         }
 
-        let isKeyboardFloating = abs(keyboardFrame.width - windowFrame.width) > 2.0
-            || abs(keyboardFrame.maxX - windowFrame.maxX) > 2.0
+        // Проверяем, что клавиатура не находится в режиме "плавания":
+        // пристыкованная клавиатура закрывает окно от левого края до правого, при этом может быть шире окна.
+        // На iOS 26.0.1 при вводе первого символа приходит фрейм шире экрана (384 pt при экране 375 pt).
+        let isKeyboardFloating = keyboardFrame.minX - windowFrame.minX > 2.0
+            || windowFrame.maxX - keyboardFrame.maxX > 2.0
             || abs(keyboardFrame.maxY - windowFrame.maxY) > 2.0
 
         guard !isKeyboardFloating else {
