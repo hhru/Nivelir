@@ -4,6 +4,7 @@ import UIKit
 @MainActor
 internal protocol KeyboardHandler: AnyObject, Sendable {
 
+    var keyboardView: UIView? { get }
     var keyboardFrame: CGRect { get }
 
     var keyboardWillShowNotificationObserver: NotificationObserver? { get set }
@@ -83,49 +84,70 @@ extension KeyboardHandler where Self: NSObject {
 
 extension KeyboardHandler {
 
-    private nonisolated func handleKeyboardFrameNotification(_ notification: Notification) {
-        let keyboardFrameBegin = notification
-            .userInfo?[UIResponder.keyboardFrameBeginUserInfoKey]
-            .flatMap { $0 as? NSValue }
-            .map { $0.cgRectValue } ?? .zero
-
-        let keyboardFrameEnd = notification
+    private func resolveKeyboardFrame(from notification: Notification) -> CGRect {
+        let keyboardFrame = notification
             .userInfo?[UIResponder.keyboardFrameEndUserInfoKey]
             .flatMap { $0 as? NSValue }
             .map { $0.cgRectValue } ?? .zero
 
-        let animationDuration = notification
+        guard let inputAccessoryView = keyboardView?.inputAccessoryView else {
+            return keyboardFrame
+        }
+
+        guard let inputAccessoryWindow = inputAccessoryView.window else {
+            return keyboardFrame
+        }
+
+        let inputAccessoryFrame = inputAccessoryWindow.convert(
+            inputAccessoryView.convert(inputAccessoryView.bounds, to: nil),
+            to: inputAccessoryWindow.screen.coordinateSpace
+        )
+
+        // С включенным Liquid Glass может прийти фрейм без высоты inputAccessoryView,
+        // хотя она на экране вплотную к клавиатуре
+        guard abs(inputAccessoryFrame.maxY - keyboardFrame.minY) < 1.0 else {
+            return keyboardFrame
+        }
+
+        // Если клавиатура за нижним краем экрана, то видна только inputAccessoryView
+        return keyboardFrame.minY < inputAccessoryWindow.screen.bounds.maxY
+            ? keyboardFrame.union(inputAccessoryFrame)
+            : inputAccessoryFrame
+    }
+
+    private func resolveKeyboardAnimationDuration(from notification: Notification) -> TimeInterval {
+        notification
             .userInfo?[UIResponder.keyboardAnimationDurationUserInfoKey]
             .flatMap { $0 as? NSNumber }
             .map { $0.doubleValue } ?? .zero
+    }
 
-        let animationOptions = notification
+    private func resolveKeyboardAnimationOptions(
+        from notification: Notification
+    ) -> UIView.AnimationOptions {
+        notification
             .userInfo?[UIResponder.keyboardAnimationCurveUserInfoKey]
             .flatMap { $0 as? NSNumber }
             .map { $0.intValue }
             .map { UIView.AnimationOptions(rawValue: UInt($0) << 16) } ?? .curveLinear
+    }
+
+    private nonisolated func handleKeyboardFrameNotification(_ notification: Notification) {
+        nonisolated(unsafe) let notification = notification
 
         MainActor.assumeIsolated {
-            // При выключенных анимациях iOS 26+ с включенным Liquid Glass постит лишний цикл обновления,
-            // в котором прилетает высота клавиатуры без учета высоты inputAccessoryView.
-            // Такое обновление отличается нулевой анимацией и равенством начального и конечного фрейма,
-            // поэтому фильтруем такие обновления. Воспроизводится в чистом проекте и является багом iOS.
-            let shouldIgnoreKeyboardFrame = !UIView.areAnimationsEnabled
-                && animationDuration <= .leastNonzeroMagnitude
-                && keyboardFrameBegin == keyboardFrameEnd
+            let keyboardFrame = resolveKeyboardFrame(from: notification)
+            let animationDuration = resolveKeyboardAnimationDuration(from: notification)
+            let animationOptions = resolveKeyboardAnimationOptions(from: notification)
 
-            guard !shouldIgnoreKeyboardFrame else {
+            guard keyboardFrameAssociation[self] != keyboardFrame else {
                 return
             }
 
-            guard keyboardFrameAssociation[self] != keyboardFrameEnd else {
-                return
-            }
-
-            keyboardFrameAssociation[self] = keyboardFrameEnd
+            keyboardFrameAssociation[self] = keyboardFrame
 
             handleKeyboardFrame(
-                keyboardFrameEnd,
+                keyboardFrame,
                 animationDuration: animationDuration,
                 animationOptions: animationOptions
             )
