@@ -7,7 +7,8 @@ struct ChatScreen: Screen {
     let chatID: Int
 
     var traits: Set<AnyHashable> {
-        [roomID, chatID]
+        // Swapping the room and chat IDs must produce a different key.
+        [[roomID, chatID]]
     }
 
     func build(navigator: ScreenNavigator) -> UIViewController {
