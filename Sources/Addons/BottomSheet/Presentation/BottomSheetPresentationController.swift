@@ -596,6 +596,10 @@ internal final class BottomSheetPresentationController: UIPresentationController
 #if os(iOS)
 extension BottomSheetPresentationController: KeyboardHandler {
 
+    internal var keyboardView: UIView? {
+        contentView.firstResponder
+    }
+
     internal func handleKeyboardFrame(
         _ keyboardFrame: CGRect,
         animationDuration: TimeInterval,
@@ -607,7 +611,7 @@ extension BottomSheetPresentationController: KeyboardHandler {
             max(self.keyboardHeight(in: transitionView) - additionalInsets.bottom, .zero)
         } ?? .zero
 
-        detention.keyboardHeight = contentView.firstResponder != nil
+        detention.keyboardHeight = keyboardView != nil
             ? keyboardHeight
             : .zero
 
