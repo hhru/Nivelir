@@ -15,6 +15,7 @@ public struct ScreenKey: Hashable, CustomStringConvertible {
     /// Screen traits that are used to distinguish screens with the same name.
     public let traits: Set<AnyHashable>
 
+    /// A diagnostic description. Only the name and traits determine screen identity.
     public let description: String
 
     /// Creates a screen key.
@@ -29,5 +30,17 @@ public struct ScreenKey: Hashable, CustomStringConvertible {
         description = traits.isEmpty
             ? name
             : "\(name)(\(traits))"
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(name)
+        hasher.combine(traits)
+    }
+}
+
+extension ScreenKey: Equatable {
+
+    public static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.name == rhs.name && lhs.traits == rhs.traits
     }
 }
